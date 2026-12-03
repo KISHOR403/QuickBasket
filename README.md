@@ -82,8 +82,8 @@
 graph TD
     subgraph Clients["Client Applications (apps/)"]
         Web["@quickbasket/web<br/>Next.js 14 App Router (SSG)<br/>Tailwind CSS + Lucide"]
+        Admin["admin (Operations Portal)<br/>Next.js 14 App Router (:3002)<br/>Auth, Orders, Inventory & Analytics"]
         Mobile["@quickbasket/mobile<br/>Expo SDK 51 / React Native 0.74<br/>NativeWind v4"]
-        Admin["Fulfillment Admin Portal<br/>Web Route (/admin)<br/>Dark Store Telemetry"]
     end
 
     subgraph StateLayer["State & Data Synchronization Layer"]
@@ -121,7 +121,11 @@ graph TD
     Mobile --> Utils
 
     Admin --> ApiClient
+    Admin --> ClientState
+    Admin --> Config
+    Admin --> Types
     Admin --> Utils
+    Admin --> Validation
 
     %% Data Layer Connections
     ApiClient --> Mocks
@@ -179,13 +183,20 @@ sequenceDiagram
 ```
 QuickBasket/
 ├── apps/
-│   ├── web/                            # Customer Storefront & Admin Portal (Next.js 14)
-│   │   ├── app/                        # App Router routes ((storefront), (auth), admin)
-│   │   ├── src/components/             # Modular React components (product, cart, layout)
+│   ├── web/                            # Customer Storefront & Embedded Telemetry (Next.js 14)
+│   │   ├── app/                        # App Router ((storefront) incl. privacy/terms/support, (auth), admin)
+│   │   ├── src/components/             # Modular React components (home, product, cart, layout)
 │   │   ├── src/store/                  # Zustand client stores (cart.ts, location.ts, ui.ts)
 │   │   ├── next.config.mjs             # Next.js static export & transpile config
 │   │   ├── wrangler.toml               # Cloudflare Pages deployment configuration
 │   │   └── package.json                # Web app dependencies & scripts
+│   │
+│   ├── admin/                          # Standalone Dark Store Operations Portal (Next.js 14, :3002)
+│   │   ├── app/                        # (auth)/login, (dashboard)/* (orders, products, inventory, etc.), api/auth/*
+│   │   ├── src/components/             # Dashboard widgets, product forms/tables, shell, global search modal
+│   │   ├── src/services/               # Admin service layer, mock data & domain types
+│   │   ├── middleware.ts               # Auth session route guard
+│   │   └── package.json                # Admin portal dependencies & scripts
 │   │
 │   └── mobile/                         # Cross-Platform Mobile App (Expo SDK 51 / React Native)
 │       ├── app/                        # Expo Router file-system routes ((tabs)/index, search, cart, account)
@@ -220,7 +231,8 @@ QuickBasket/
 
 | Package | Directory | Tech Stack | Role & Responsibilities |
 | :--- | :--- | :--- | :--- |
-| **`@quickbasket/web`** | `apps/web` | Next.js 14, Tailwind, Lucide | Customer e-commerce storefront, static edge export, and `/admin` fulfillment operations dashboard. |
+| **`@quickbasket/web`** | `apps/web` | Next.js 14, Tailwind, Lucide | Customer e-commerce storefront, static edge export, and embedded `/admin` telemetry view. |
+| **`admin`** | `apps/admin` | Next.js 14, Tailwind, RHF, Zod | Standalone Dark Store Operations Portal (`:3002`) for orders, inventory, catalog, delivery, coupons, reviews, and analytics. |
 | **`@quickbasket/mobile`** | `apps/mobile` | Expo 51, RN 0.74, NativeWind | Native iOS and Android application with bottom-tab navigation and native layout performance. |
 | **`@quickbasket/api-client`** | `packages/api-client` | TanStack Query v5, React | Type-safe React query and mutation hooks, cache invalidation, and mock network simulation. |
 | **`@quickbasket/types`** | `packages/types` | TypeScript 5.4 | Single source of truth for all domain entities (`Vendor`, `Product`, `Variant`, `Order`, `Address`). |
@@ -234,17 +246,21 @@ QuickBasket/
 ## ✨ Feature Matrix
 
 ### 🛒 Customer Storefront (Web & Mobile)
+- **Redesigned Storefront & Category Experience**: Refreshed homepage hero carousel, promo banners, category grid, mobile-optimized featured products layout, refined category filtering/relevance, and product card micro-interactions.
 - **10-15 Min Express Engine**: Express delivery badges, SLA timers, and instant proximity filtering.
 - **Hyperlocal Location Selector**: 6-digit Indian pincode validation with serviceable dark store clustering.
 - **Multi-Variant Product Cards**: Real-time pack size switching (e.g. 500ml vs 1L, 1kg vs 5kg) with instant price and savings recalculation.
 - **Smart Shopping Cart**: LocalStorage-persisted cart state with dynamic progress bar for free delivery (threshold at ₹299), small cart handling fees (₹4), and rider tips.
 - **Express Checkout Flow**: Saved address selector, delivery slot scheduler (Instant vs Today), and multiple payment options (UPI, Credit/Debit Cards, Netbanking, COD).
 - **Live Order Timeline**: Real-time order progress milestones (`placed` → `confirmed` → `packing` → `out_for_delivery` → `delivered`) with assigned rider details and vehicle registration numbers.
+- **Support & Legal Pages**: Dedicated Help & Support (`/support`), Privacy Policy (`/privacy`), and Terms of Service (`/terms`) pages.
 
-### 🛡️ Fulfillment & Admin Operations Portal (`/admin`)
-- **Real-Time Fulfillment Telemetry**: Live tracking of dark store average delivery speed (`11.4 min` vs `15 min SLA`).
-- **Partner Network Directory**: Live status of Dark Stores, Local Kiranas, and Organic Farms with active pincode routing.
-- **Catalog & SKU Analytics**: Live inventory metrics across all 8 grocery verticals.
+### 🛡️ Dark Store Operations & Admin Portal (`apps/admin` & `/admin`)
+- **Session-Protected Operations Portal (`apps/admin` on `:3002`)**: Cookie-backed authentication (`/login`, `/api/auth/{login,logout,session}`) with `middleware.ts` route protection and a global quick-search modal.
+- **Real-Time Operations Dashboard**: Live order activity feed, low-stock alerts, operational KPIs, sales analytics chart, and top-performing products.
+- **Full Catalog, Inventory & Order Management**: Create/edit/filter products (`/products`, `/products/new`, `/products/[id]`), manage categories (`/categories`), monitor stock levels (`/inventory`), and inspect/update orders (`/orders`, `/orders/[id]`).
+- **Customers, Delivery, Coupons & Analytics**: Customer directory (`/customers`, `/customers/[id]`), delivery tracking (`/delivery`), coupon management (`/coupons`), customer reviews (`/reviews`), analytics (`/analytics`), and store settings (`/settings`).
+- **Embedded Storefront Telemetry (`/admin`)**: Quick-access dark store speed (`11.4 min` vs `15 min SLA`), partner network directory, and SKU metrics directly inside `@quickbasket/web`.
 
 ---
 
@@ -297,7 +313,7 @@ pnpm build
 ### 4. Launch Development Servers
 
 #### Option A: Run Full Monorepo Concurrently
-Starts both the Next.js web application and the Expo mobile bundler:
+Starts the Next.js web storefront (`:3000`), Admin Operations Portal (`:3002`), and Expo mobile bundler:
 ```bash
 pnpm dev
 ```
@@ -307,9 +323,15 @@ pnpm dev
 pnpm --filter @quickbasket/web dev
 ```
 - **Storefront**: [http://localhost:3000](http://localhost:3000)
-- **Admin Dashboard**: [http://localhost:3000/admin](http://localhost:3000/admin)
+- **Embedded Telemetry**: [http://localhost:3000/admin](http://localhost:3000/admin)
 
-#### Option C: Run Mobile App Only (Expo)
+#### Option C: Run Admin Operations Portal Only
+```bash
+pnpm --filter admin dev
+```
+- **Operations Portal**: [http://localhost:3002](http://localhost:3002)
+
+#### Option D: Run Mobile App Only (Expo)
 ```bash
 pnpm --filter @quickbasket/mobile start
 ```
