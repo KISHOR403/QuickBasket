@@ -82,7 +82,7 @@ module.exports = {
         glow: '0 0 0 1px rgba(26, 107, 66, 0.06), 0 8px 30px -6px rgba(26, 107, 66, 0.15)',
         editorial: '0 24px 80px -16px rgba(15, 26, 20, 0.08)',
         glass: '0 8px 32px 0 rgba(15, 26, 20, 0.06)',
-        inner: 'inset 0 1px 2px rgba(15, 26, 20, 0.06)',
+        insetSubtle: 'inset 0 1px 2px rgba(15, 26, 20, 0.06)',
       },
       transitionTimingFunction: {
         smooth: 'cubic-bezier(0.16, 1, 0.3, 1)',

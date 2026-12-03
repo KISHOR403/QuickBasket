@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  phone        String    @unique
+  name         String?
+  email        String?
+  role         String    @default("customer")
+  walletBalance Int      @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  addresses    Address[]
+  orders       Order[]
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       String   @default("home")
+  label      String?
+  flatNo     String
+  building   String
+  area       String
+  landmark   String?
+  city       String
+  pincode    String
+  isDefault  Boolean  @default(false)
+  latitude   Float?
+  longitude  Float?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Vendor {
+  id              String    @id
+  name            String
+  slug            String    @unique
+  type            String
+  rating          Float     @default(4.5)
+  reviewsCount    Int       @default(0)
+  deliveryTimeMin Int       @default(12)
+  deliveryFee     Int       @default(0)
+  image           String
+  address         String
+  pincodesJson    String
+  isOpen          Boolean   @default(true)
+  featuredBadge   String?
+  products        Product[]
+  orders          Order[]
+}
+
+model Category {
+  id          String    @id
+  name        String
+  slug        String    @unique
+  iconName    String
+  imageUrl    String
+  itemCount   Int       @default(0)
+  accentColor String?
+  products    Product[]
+}
+
+model Product {
+  id               String           @id
+  name             String
+  slug             String           @unique
+  brand            String
+  categoryId       String
+  category         Category         @relation(fields: [categoryId], references: [id])
+  categorySlug     String
+  vendorId         String
+  vendor           Vendor           @relation(fields: [vendorId], references: [id])
+  vendorName       String
+  description      String
+  imagesJson       String
+  rating           Float            @default(4.5)
+  reviewCount      Int              @default(0)
+  defaultVariantId String
+  isExpress        Boolean          @default(true)
+  isOrganic        Boolean          @default(false)
+  tagsJson         String
+  variants         ProductVariant[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([categorySlug])
+  @@index([vendorId])
+}
+
+model ProductVariant {
+  id               String   @id
+  productId        String
+  product          Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name             String
+  price            Int
+  mrp              Int
+  inStock          Boolean  @default(true)
+  stockCount       Int      @default(0)
+  reservedCount    Int      @default(0)
+  version          Int      @default(1)
+  sku              String?
+  maxOrderQuantity Int      @default(20)
+  unit             String
+
+  @@index([productId])
+}
+
+model Coupon {
+  id            String   @id @default(cuid())
+  code          String   @unique
+  discountType  String   // 'percentage' | 'flat'
+  discountValue Int
+  minOrderValue Int      @default(0)
+  maxDiscount   Int?
+  usageLimit    Int      @default(1000)
+  usedCount     Int      @default(0)
+  isActive      Boolean  @default(true)
+  expiresAt     DateTime?
+  createdAt     DateTime @default(now())
+}
+
+model Order {
+  id                       String      @id @default(cuid())
+  orderNumber              String      @unique
+  idempotencyKey           String
+  userId                   String
+  user                     User        @relation(fields: [userId], references: [id])
+  vendorId                 String
+  vendor                   Vendor      @relation(fields: [vendorId], references: [id])
+  vendorName               String
+  status                   String      @default("placed")
+  deliveryAddressJson      String
+  itemTotal                Int
+  deliveryFee              Int
+  handlingFee              Int
+  taxesAndCharges          Int         @default(0)
+  tipAmount                Int         @default(0)
+  discount                 Int         @default(0)
+  couponCode               String?
+  grandTotal               Int
+  paymentMethod            String
+  paymentStatus            String      @default("pending")
+  deliverySlotId           String      @default("slot-instant")
+  deliveryNotes            String?
+  estimatedDeliveryMinutes Int         @default(12)
+  riderJson                String?
+  createdAt                DateTime    @default(now())
+  deliveredAt              DateTime?
+  cancelledAt              DateTime?
+  cancelledBy              String?
+  cancellationReason       String?
+  items                    OrderItem[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  variantId   String
+  productName String
+  variantName String
+  unitPrice   Int
+  quantity    Int
+  image       String
+  vendorName  String
+
+  @@index([orderId])
+}
+
+model InventoryAdjustment {
+  id         String   @id @default(cuid())
+  productId  String
+  variantId  String
+  delta      Int
+  reason     String
+  actorId    String
+  createdAt  DateTime @default(now())
+
+  @@index([productId, createdAt])
+}

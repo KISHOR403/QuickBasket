@@ -1,62 +1,102 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   QueryClient,
   QueryClientProvider,
-  useQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import {
-  getMockCategories,
-  getMockProducts,
-  getMockProductBySlug,
-  getMockVendors,
-  getMockOrders,
-  MOCK_ORDERS,
-} from '@quickbasket/mocks';
-import { Category, Product, Vendor, Order, CartItem, Address, PaymentMethod } from '@quickbasket/types';
+import type { Address, Category, Order, PaymentMethod, Product, Vendor } from '@quickbasket/types';
+import type { AddressInput } from '@quickbasket/validation';
 
-// Create default QueryClient instance
-export const createQueryClient = () =>
-  new QueryClient({
-    defaultOptions: {
-      queries: {
-        staleTime: 1000 * 60 * 5, // 5 mins
-        refetchOnWindowFocus: false,
-      },
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly code?: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+function getApiBase(): string {
+  const proc = (
+    globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }
+  ).process;
+  const configured = proc?.env?.NEXT_PUBLIC_API_URL;
+  if (!configured) return '';
+  return configured.replace(/\/api\/?$/, '').replace(/\/$/, '');
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${getApiBase()}${path}`, {
+    ...init,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init?.headers ?? {}),
     },
   });
 
+  const json = (await res.json().catch(() => ({}))) as {
+    success?: boolean;
+    data?: T;
+    error?: string;
+    code?: string;
+  };
+
+  if (!res.ok || json.success === false) {
+    throw new ApiError(res.status, json.error || `Request failed (${res.status})`, json.code);
+  }
+
+  return json.data as T;
+}
+
 export function ApiQueryProvider({ children }: { children: React.ReactNode }) {
-  const [queryClient] = React.useState(() => createQueryClient());
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            staleTime: 60 * 1000,
+            refetchOnWindowFocus: false,
+            retry: 1,
+          },
+        },
+      })
+  );
 
   return React.createElement(QueryClientProvider, { client: queryClient }, children);
 }
 
-// Queries
+// ==========================================
+// QUERIES
+// ==========================================
+
 export function useCategoriesQuery() {
   return useQuery<Category[]>({
     queryKey: ['categories'],
-    queryFn: async () => {
-      await new Promise((res) => setTimeout(res, 100));
-      return getMockCategories();
-    },
+    queryFn: () => apiFetch<Category[]>('/api/catalog/categories'),
   });
 }
 
 export function useProductsQuery(params?: {
   categorySlug?: string;
-  vendorId?: string;
   search?: string;
-  isExpress?: boolean;
+  vendorId?: string;
 }) {
   return useQuery<Product[]>({
     queryKey: ['products', params],
-    queryFn: async () => {
-      await new Promise((res) => setTimeout(res, 150));
-      return getMockProducts(params);
+    queryFn: () => {
+      const sp = new URLSearchParams();
+      if (params?.categorySlug) sp.set('categorySlug', params.categorySlug);
+      if (params?.search) sp.set('search', params.search);
+      if (params?.vendorId) sp.set('vendorId', params.vendorId);
+      const qs = sp.toString();
+      return apiFetch<Product[]>(`/api/catalog/products${qs ? `?${qs}` : ''}`);
     },
   });
 }
@@ -64,10 +104,7 @@ export function useProductsQuery(params?: {
 export function useProductBySlugQuery(slug: string) {
   return useQuery<Product | undefined>({
     queryKey: ['product', slug],
-    queryFn: async () => {
-      await new Promise((res) => setTimeout(res, 100));
-      return getMockProductBySlug(slug);
-    },
+    queryFn: () => apiFetch<Product>(`/api/catalog/products/${encodeURIComponent(slug)}`),
     enabled: Boolean(slug),
   });
 }
@@ -75,87 +112,165 @@ export function useProductBySlugQuery(slug: string) {
 export function useVendorsQuery() {
   return useQuery<Vendor[]>({
     queryKey: ['vendors'],
-    queryFn: async () => {
-      await new Promise((res) => setTimeout(res, 100));
-      return getMockVendors();
-    },
+    queryFn: () => apiFetch<Vendor[]>('/api/vendors'),
   });
 }
 
-export function useOrdersQuery() {
+export function useServiceabilityQuery(pincode: string) {
+  return useQuery<{
+    pincode: string;
+    serviceable: boolean;
+    etaMinutes: number | null;
+    vendors: Array<{ id: string; name: string; deliveryTimeMin: number }>;
+  }>({
+    queryKey: ['serviceability', pincode],
+    queryFn: () => apiFetch(`/api/serviceability?pincode=${encodeURIComponent(pincode)}`),
+    enabled: /^[1-9][0-9]{5}$/.test(pincode),
+  });
+}
+
+export interface CustomerSessionUser {
+  id: string;
+  phone: string;
+  name?: string;
+  email?: string;
+  role: 'customer';
+  walletBalance?: number;
+  addresses: Address[];
+}
+
+export function useSessionQuery() {
+  return useQuery<{ authenticated: boolean; user: CustomerSessionUser | null }>({
+    queryKey: ['customer-session'],
+    queryFn: () => apiFetch('/api/auth/session'),
+  });
+}
+
+export function useAddressesQuery(enabled = true) {
+  return useQuery<Address[]>({
+    queryKey: ['addresses'],
+    queryFn: () => apiFetch<Address[]>('/api/addresses'),
+    enabled,
+  });
+}
+
+export function useOrdersQuery(enabled = true) {
   return useQuery<Order[]>({
     queryKey: ['orders'],
-    queryFn: async () => {
-      await new Promise((res) => setTimeout(res, 100));
-      return getMockOrders();
-    },
+    queryFn: () => apiFetch<Order[]>('/api/orders'),
+    enabled,
   });
 }
 
-// Mutations
+export function useOrderByIdQuery(orderId: string) {
+  return useQuery<Order>({
+    queryKey: ['order', orderId],
+    queryFn: () => apiFetch<Order>(`/api/orders/${encodeURIComponent(orderId)}`),
+    enabled: Boolean(orderId),
+  });
+}
+
+// ==========================================
+// MUTATIONS
+// ==========================================
+
 export interface PlaceOrderPayload {
-  items: CartItem[];
-  deliveryAddress: Address;
+  idempotencyKey?: string;
+  items: Array<{
+    productId: string;
+    variantId: string;
+    quantity: number;
+  }>;
+  addressId?: string;
+  deliveryAddress?: Address;
   paymentMethod: PaymentMethod;
-  deliverySlotId: string;
-  tipAmount: number;
+  deliverySlotId?: string;
+  deliveryNotes?: string;
+  tipAmount?: number;
+  couponCode?: string;
 }
 
 export function usePlaceOrderMutation() {
   const queryClient = useQueryClient();
 
-  return useMutation<Order, Error, PlaceOrderPayload>({
-    mutationFn: async (payload) => {
-      await new Promise((res) => setTimeout(res, 500));
+  return useMutation({
+    mutationFn: async (payload: PlaceOrderPayload): Promise<Order> => {
+      const idempotencyKey =
+        payload.idempotencyKey ||
+        (typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
 
-      const itemTotal = payload.items.reduce(
-        (acc, item) => acc + item.selectedVariant.price * item.quantity,
-        0
-      );
-      const deliveryFee = itemTotal > 299 ? 0 : 15;
-      const handlingFee = 4;
-      const grandTotal = itemTotal + deliveryFee + handlingFee + payload.tipAmount;
-
-      const newOrder: Order = {
-        id: `ord-${Date.now()}`,
-        orderNumber: `QB-${Math.floor(10000 + Math.random() * 90000)}`,
-        userId: 'usr-1',
-        vendorId: payload.items[0]?.vendorId || 'vendor-1',
-        vendorName: payload.items[0]?.product.vendorName || 'QuickBasket Dark Store #04',
-        status: 'placed',
-        deliveryAddress: payload.deliveryAddress,
-        items: payload.items.map((it) => ({
-          productId: it.productId,
-          variantId: it.variantId,
-          productName: it.product.name,
-          variantName: it.selectedVariant.name,
-          unitPrice: it.selectedVariant.price,
-          quantity: it.quantity,
-          image: it.product.images[0],
-          vendorName: it.product.vendorName,
-        })),
-        itemTotal,
-        deliveryFee,
-        handlingFee,
-        discount: 0,
-        grandTotal,
-        paymentMethod: payload.paymentMethod,
-        paymentStatus: 'paid',
-        estimatedDeliveryMinutes: 12,
-        createdAt: new Date().toISOString(),
-        rider: {
-          name: 'Vikram Singh',
-          phone: '+91 98112 33445',
-          vehicleNumber: 'DL 03 XY 8899',
-          photo: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
-        },
-      };
-
-      MOCK_ORDERS.unshift(newOrder);
-      return newOrder;
+      const res = await apiFetch<{ order: Order; idempotentReplay: boolean }>('/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...payload,
+          idempotencyKey,
+        }),
+      });
+      return res.order;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    },
+  });
+}
+
+export function useCancelOrderMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ orderId, reason }: { orderId: string; reason: string }) =>
+      apiFetch<Order>(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }),
+    onSuccess: (_data, vars) => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order', vars.orderId] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    },
+  });
+}
+
+export function useValidateCouponMutation() {
+  return useMutation({
+    mutationFn: (payload: { code: string; itemTotal: number }) =>
+      apiFetch<{ couponId: string; code: string; discountAmount: number }>('/api/coupons/validate', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+  });
+}
+
+export function useCreateAddressMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: AddressInput) =>
+      apiFetch<Address>('/api/addresses', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['addresses'] });
+      queryClient.invalidateQueries({ queryKey: ['customer-session'] });
+    },
+  });
+}
+
+export function useDeleteAddressMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (addressId: string) =>
+      apiFetch<{ deleted: boolean }>(`/api/addresses/${encodeURIComponent(addressId)}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['addresses'] });
+      queryClient.invalidateQueries({ queryKey: ['customer-session'] });
     },
   });
 }

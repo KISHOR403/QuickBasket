@@ -14,7 +14,7 @@ export const otpSchema = z.object({
     .regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number'),
   otp: z
     .string()
-    .length(4, 'OTP must be 4 digits')
+    .regex(/^\d{4}$/, 'OTP must be 4 digits')
     .optional(),
 });
 
@@ -38,9 +38,40 @@ export const checkoutSchema = z.object({
   deliverySlotId: z.string().min(1, 'Please select a delivery slot'),
   deliveryNotes: z.string().max(200, 'Notes max 200 characters').optional(),
   tipAmount: z.number().nonnegative().default(0),
+  couponCode: z.string().trim().max(32).optional(),
+});
+
+export const placeOrderItemSchema = z.object({
+  productId: z.string().min(1),
+  variantId: z.string().min(1),
+  quantity: z.number().int().min(1).max(50),
+});
+
+export const placeOrderSchema = z.object({
+  idempotencyKey: z.string().min(8).max(128),
+  items: z.array(placeOrderItemSchema).min(1, 'Cart cannot be empty'),
+  addressId: z.string().min(1).optional(),
+  deliveryAddress: addressSchema.optional(),
+  paymentMethod: z.enum(['upi', 'card', 'netbanking', 'cod']),
+  deliverySlotId: z.string().min(1).default('slot-instant'),
+  deliveryNotes: z.string().max(200).optional(),
+  tipAmount: z.number().nonnegative().max(1000).default(0),
+  couponCode: z.string().trim().max(32).optional(),
+});
+
+export const cancelOrderSchema = z.object({
+  reason: z.string().trim().min(3, 'Please provide a cancellation reason').max(200),
+});
+
+export const couponValidateSchema = z.object({
+  code: z.string().trim().min(2, 'Enter a valid coupon code').max(32),
+  itemTotal: z.number().nonnegative(),
 });
 
 export type PincodeInput = z.infer<typeof pincodeSchema>;
 export type OtpInput = z.infer<typeof otpSchema>;
 export type AddressInput = z.infer<typeof addressSchema>;
 export type CheckoutInput = z.infer<typeof checkoutSchema>;
+export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
+export type CouponValidateInput = z.infer<typeof couponValidateSchema>;

@@ -8,8 +8,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@quickbasket/mocks": "workspace:*",
     "@quickbasket/types": "workspace:*",
+    "@quickbasket/validation": "workspace:*",
     "@tanstack/react-query": "^5.28.0"
   },
   "peerDependencies": {

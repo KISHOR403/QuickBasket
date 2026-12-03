@@ -23,6 +23,10 @@ export interface ProductVariant {
   mrp: number; // original price
   inStock: boolean;
   stockCount: number;
+  reservedCount?: number;
+  version?: number;
+  sku?: string;
+  maxOrderQuantity?: number;
   unit: string; // "ml", "g", "kg", "pcs"
 }
 
@@ -80,11 +84,14 @@ export interface Address {
   longitude?: number;
 }
 
+export type UserRole = 'customer' | 'admin' | 'vendor' | 'rider';
+
 export interface User {
   id: string;
   phone: string;
   name?: string;
   email?: string;
+  role?: UserRole;
   addresses: Address[];
   defaultAddressId?: string;
 }
@@ -110,9 +117,12 @@ export interface OrderItem {
 
 export type PaymentMethod = 'upi' | 'card' | 'netbanking' | 'cod';
 
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded' | 'partially_refunded' | 'cod_pending';
+
 export interface Order {
   id: string;
   orderNumber: string;
+  idempotencyKey?: string;
   userId: string;
   items: OrderItem[];
   vendorId: string;
@@ -122,13 +132,21 @@ export interface Order {
   itemTotal: number;
   deliveryFee: number;
   handlingFee: number;
+  taxesAndCharges?: number;
+  tipAmount?: number;
   discount: number;
+  couponCode?: string;
   grandTotal: number;
   paymentMethod: PaymentMethod;
-  paymentStatus: 'pending' | 'paid' | 'failed';
+  paymentStatus: PaymentStatus;
+  deliverySlotId?: string;
+  deliveryNotes?: string;
   estimatedDeliveryMinutes: number;
   createdAt: string;
   deliveredAt?: string;
+  cancelledAt?: string;
+  cancelledBy?: 'user' | 'admin' | 'system';
+  cancellationReason?: string;
   rider?: {
     name: string;
     phone: string;

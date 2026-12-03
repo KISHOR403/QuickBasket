@@ -1,8 +1,9 @@
 {
   "name": "@quickbasket/config",
   "version": "0.1.0",
-  "main": "./index.js",
+  "main": "./tailwind/preset.js",
   "exports": {
+    ".": "./tailwind/preset.js",
     "./tailwind": "./tailwind/preset.js"
   }
 }

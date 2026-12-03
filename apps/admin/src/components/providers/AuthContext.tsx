@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AdminUser, DEFAULT_ADMIN_USER } from '@/lib/auth';
+import { AdminUser } from '@/lib/auth';
 
 interface AuthContextType {
   user: AdminUser | null;
@@ -12,8 +12,6 @@ interface AuthContextType {
     username?: string;
     email?: string;
     password?: string;
-    role?: AdminUser['role'];
-    storeId?: string;
   }) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
   switchStore: (storeId: string, storeName: string) => void;
@@ -50,8 +48,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     username?: string;
     email?: string;
     password?: string;
-    role?: AdminUser['role'];
-    storeId?: string;
   }) => {
     try {
       setIsLoading(true);
