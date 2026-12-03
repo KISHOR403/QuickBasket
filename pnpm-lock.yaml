@@ -300,6 +300,9 @@ importers:
         specifier: workspace:*
         version: link:../validation
     devDependencies:
+      '@types/node':
+        specifier: ^20.11.30
+        version: 20.19.43
       prisma:
         specifier: ^5.22.0
         version: 5.22.0

@@ -18,6 +18,7 @@
     "@quickbasket/validation": "workspace:*"
   },
   "devDependencies": {
+    "@types/node": "^20.11.30",
     "prisma": "^5.22.0",
     "typescript": "^5.4.5"
   }
